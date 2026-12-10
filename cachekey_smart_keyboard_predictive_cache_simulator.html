@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CacheKey: Smart Keyboard & Predictive Cache Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e2e',
+              950: '#0b101b',
+            }
+          },
+          animation: {
+            'pulse-fast': 'pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+            'pop': 'pop 0.28s ease-out',
+          },
+          keyframes: {
+            pop: {
+              '0%': { transform: 'scale(0.95)', opacity: '0.7' },
+              '50%': { transform: 'scale(1.03)', opacity: '1' },
+              '100%': { transform: 'scale(1)', opacity: '1' },
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom scrollbar dan efek visual pendukung */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.2);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(99, 102, 241, 0.7);
+    }
+    .bus-flow {
+      background-size: 24px 24px;
+      animation: moveStripes 0.8s linear infinite;
+    }
+    @keyframes moveStripes {
+      0% { background-position: 0 0; }
+      100% { background-position: 24px 0; }
+    }
+    .key-btn {
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.06s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .key-btn:active, .key-pressed {
+      transform: translateY(2px) scale(0.97);
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/25">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight bg-gradient-to-r from-indigo-500 to-violet-400 bg-clip-text text-transparent">
+              CacheKey Simulator
+            </h1>
+            <span class="hidden sm:inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">
+              Kelompok 7 • OAK
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Smart Keyboard & Predictive Text (L1/L2 Cache Architecture)
+          </p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher Pills -->
+      <nav class="flex items-center bg-slate-200/70 dark:bg-slate-800/90 p-1 rounded-xl border border-slate-300/60 dark:border-slate-700/70 overflow-x-auto max-w-full">
+        <button id="tab-rush" onclick="switchMode('rush')" class="mode-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-indigo-600 text-white shadow-sm whitespace-nowrap">
+          ⚡ Balas Cepat
+        </button>
+        <button id="tab-sandbox" onclick="switchMode('sandbox')" class="mode-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all whitespace-nowrap">
+          ⌨️ Ketik Bebas
+        </button>
+        <button id="tab-auto" onclick="switchMode('auto')" class="mode-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all whitespace-nowrap">
+          🤖 Auto-Benchmark
+        </button>
+      </nav>
+
+      <!-- Action & Theme Controls -->
+      <div class="flex items-center gap-2">
+        <button onclick="openConfigModal()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span class="hidden md:inline">Konfigurasi Cache</span>
+        </button>
+        <button onclick="showAnalyticsDashboard()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shadow-emerald-600/20 flex items-center gap-1.5 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+          </svg>
+          <span>Analitik</span>
+        </button>
+        <button onclick="toggleTheme()" aria-label="Ganti Tema" class="p-2 rounded-xl bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition">
+          <span id="theme-icon">☀️</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Active Hardware Config Strip -->
+  <div class="bg-indigo-600/10 dark:bg-indigo-950/50 border-b border-indigo-500/20 px-4 py-2">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex flex-wrap items-center gap-2 sm:gap-4 font-mono">
+        <span class="flex items-center gap-1.5 text-indigo-700 dark:text-indigo-300 font-semibold">
+          <span class="w-2 h-2 rounded-full bg-indigo-500 animate-pulse"></span>
+          ARSITEKTUR AKTIF:
+        </span>
+        <span id="badge-mapping" class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-semibold">2-Way Set Associative</span>
+        <span id="badge-replacement" class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-semibold">LRU</span>
+        <span id="badge-sizes" class="px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700">L1: 4 Blok (1ns) | L2: 8 Blok (5ns) | RAM: 50ns</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="live-hit-ratio" class="font-mono font-bold text-emerald-600 dark:text-emerald-400">Hit Ratio: 0.0%</span>
+        <button onclick="resetSimulationState()" class="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline">
+          Reset Memori
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Workspace Grid -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- LEFT COLUMN (7 cols): Smart Phone / Keyboard Interface -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+
+      <!-- Mode Header & Stats Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <span id="mode-tag" class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              Mode 1 • Tantangan Balas Cepat
+            </span>
+            <h2 id="mode-title" class="text-base sm:text-lg font-bold mt-1">Smart Reply Rush</h2>
+          </div>
+          <!-- Score / Timer / Combo HUD -->
+          <div id="rush-hud" class="flex items-center gap-3">
+            <div class="text-right">
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Skor</div>
+              <div id="hud-score" class="font-mono font-extrabold text-lg text-indigo-600 dark:text-indigo-400">0</div>
+            </div>
+            <div class="h-8 w-px bg-slate-200 dark:bg-slate-800"></div>
+            <div class="text-right">
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Kombo</div>
+              <div id="hud-combo" class="font-mono font-extrabold text-lg text-amber-500">x1</div>
+            </div>
+            <div class="h-8 w-px bg-slate-200 dark:bg-slate-800"></div>
+            <div class="text-right">
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">Sisa Waktu</div>
+              <div id="hud-timer" class="font-mono font-extrabold text-lg text-emerald-500">60s</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Timer Bar for Rush Mode -->
+        <div id="rush-timer-wrapper" class="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mb-3">
+          <div id="rush-timer-bar" class="h-full bg-gradient-to-r from-emerald-500 via-indigo-500 to-violet-500 transition-all duration-300" style="width: 100%"></div>
+        </div>
+
+        <!-- Auto Benchmark Controls (Hidden unless mode === 'auto') -->
+        <div id="auto-controls" class="hidden bg-slate-100 dark:bg-slate-850 rounded-xl p-3 border border-slate-200 dark:border-slate-800 mb-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs text-slate-600 dark:text-slate-300">
+              <strong class="text-indigo-500">Skenario Uji Beban:</strong> Mensimulasikan 24 akses kata beruntun dengan pola <em>Temporal & Spatial Locality</em> (pengulangan frasa & kata baru).
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-start-auto" onclick="startAutoBenchmark()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow transition">
+                ▶ Jalankan Benchmark
+              </button>
+              <button id="btn-stop-auto" onclick="stopAutoBenchmark()" class="hidden px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow transition">
+                ⏹ Hentikan
+              </button>
+            </div>
+          </div>
+          <div class="mt-2.5 flex items-center gap-2 text-xs font-mono">
+            <span class="text-slate-500">Progres:</span>
+            <div class="flex-1 h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div id="auto-progress-bar" class="h-full bg-indigo-500 transition-all duration-200" style="width: 0%"></div>
+            </div>
+            <span id="auto-progress-text" class="font-bold">0/24</span>
+          </div>
+        </div>
+
+        <!-- Chat Bubble & Target Sentence Area -->
+        <div class="bg-slate-100/90 dark:bg-slate-950/80 rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800 space-y-3">
+          <!-- Incoming Message -->
+          <div id="incoming-chat-box" class="flex items-start gap-2.5">
+            <div class="w-8 h-8 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
+              DSN
+            </div>
+            <div class="bg-white dark:bg-slate-800 rounded-2xl rounded-tl-none px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 max-w-[88%] shadow-sm">
+              <div class="text-[11px] font-bold text-indigo-500 mb-0.5" id="chat-sender">Dosen Pengampu • Baru saja</div>
+              <p id="incoming-message" class="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                "Halo Kelompok 7, bagaimana progres simulasi L1 dan L2 cache untuk keyboard prediktif?"
+              </p>
+            </div>
+          </div>
+
+          <!-- Target Reply Prompt (Rush Mode) -->
+          <div id="target-reply-box" class="bg-indigo-500/10 border border-indigo-500/25 rounded-xl px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 block">
+                Target Balasan (Klik Prediksi / Ketik):
+              </span>
+              <div id="target-words-display" class="flex flex-wrap gap-1.5 mt-1 font-mono text-xs sm:text-sm font-semibold">
+                <!-- Populated by JS -->
+              </div>
+            </div>
+            <button onclick="skipRushPrompt()" class="self-end sm:self-center text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition shrink-0">
+              Ganti Pesan ↻
+            </button>
+          </div>
+
+          <!-- Outgoing User Input Box -->
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-1">
+              <span>Area Ketikan Balasan Anda:</span>
+              <span id="latency-toast" class="font-mono font-bold text-emerald-500">Siap menerima input</span>
+            </div>
+            <div class="relative flex items-center bg-white dark:bg-slate-900 rounded-xl border-2 border-indigo-500/40 focus-within:border-indigo-500 px-3 py-2.5 shadow-inner">
+              <div id="composed-text" class="flex-1 font-mono text-sm sm:text-base min-h-[24px] break-words">
+                <span id="committed-words" class="text-slate-800 dark:text-slate-100"></span><span id="current-buffer" class="text-indigo-500 font-bold underline decoration-indigo-500/50"></span><span class="inline-block w-0.5 h-5 bg-indigo-500 animate-pulse ml-0.5 align-middle"></span>
+              </div>
+              <button onclick="submitCurrentSentence()" class="ml-2 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1 transition shrink-0">
+                <span>Kirim</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Smart Keyboard & Predictive Bar -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-sm select-none">
+        <!-- Predictive Bar (SLM Next-Word Suggestions) -->
+        <div class="mb-3">
+          <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 mb-1.5 px-1">
+            <span class="font-semibold flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-violet-500"></span>
+              Smart Reply SLM Predictions (Klik untuk pilih kata)
+            </span>
+            <span class="font-mono text-[10px]">Bigram Context Engine</span>
+          </div>
+          <div id="predictive-bar" class="grid grid-cols-3 gap-2">
+            <!-- 3 Dynamic Prediction Chips injected via JS -->
+          </div>
+        </div>
+
+        <!-- Virtual QWERTY Keyboard -->
+        <div id="virtual-keyboard" class="space-y-1.5 sm:space-y-2 bg-slate-100 dark:bg-slate-950 p-2 sm:p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
+          <!-- Row 1 -->
+          <div class="grid grid-cols-10 gap-1 sm:gap-1.5" id="kb-row-1"></div>
+          <!-- Row 2 -->
+          <div class="grid grid-cols-9 gap-1 sm:gap-1.5 px-3 sm:px-5" id="kb-row-2"></div>
+          <!-- Row 3 -->
+          <div class="flex gap-1 sm:gap-1.5">
+            <div class="grid grid-cols-7 gap-1 sm:gap-1.5 flex-1" id="kb-row-3"></div>
+            <button onclick="handleVirtualBackspace()" class="key-btn px-3 sm:px-4 py-2.5 sm:py-3 rounded-lg bg-slate-300 dark:bg-slate-800 hover:bg-rose-500 hover:text-white font-mono text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-200 shadow-sm">
+              ⌫
+            </button>
+          </div>
+          <!-- Row 4: Space & Enter -->
+          <div class="flex gap-1.5 pt-0.5">
+            <button onclick="clearCurrentInput()" class="key-btn px-3 py-2.5 rounded-lg bg-slate-300 dark:bg-slate-800 hover:bg-slate-400 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Clear
+            </button>
+            <button onclick="handleVirtualSpace()" class="key-btn flex-1 py-2.5 rounded-lg bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 shadow-sm">
+              SPASI (Commit Kata ke Cache)
+            </button>
+            <button onclick="submitCurrentSentence()" class="key-btn px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm">
+              ENTER ↵
+            </button>
+          </div>
+        </div>
+        <p class="text-[11px] text-center text-slate-500 dark:text-slate-400 mt-2">
+          💡 Tips: Anda bisa mengetik langsung menggunakan <strong>keyboard fisik laptop/PC</strong> maupun mengklik tombol di layar.
+        </p>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN (5 cols): Hardware Architecture & L1/L2 Cache Tables -->
+    <section class="lg:col-span-5 flex flex-col gap-4">
+
+      <!-- Real-Time Data Path Diagram (CPU -> L1 -> L2 -> RAM) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+            Jalur Eksekusi & Hirarki Memori
+          </h3>
+          <span id="last-access-badge" class="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            IDLE
+          </span>
+        </div>
+
+        <!-- Visual Nodes -->
+        <div class="grid grid-cols-4 gap-2 items-center text-center relative">
+          <!-- CPU Node -->
+          <div id="node-cpu" class="p-2.5 rounded-xl border-2 border-indigo-500/40 bg-indigo-500/10 transition-all duration-200">
+            <div class="text-[10px] font-mono text-indigo-400 font-bold">CORE</div>
+            <div class="text-xs sm:text-sm font-extrabold mt-0.5">CPU</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">SLM Engine</div>
+          </div>
+
+          <!-- L1 Cache Node -->
+          <div id="node-l1" class="p-2.5 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 transition-all duration-200">
+            <div class="text-[10px] font-mono text-emerald-500 font-bold" id="node-l1-lat">1 ns</div>
+            <div class="text-xs sm:text-sm font-extrabold mt-0.5">L1 Cache</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">SRAM Cepat</div>
+          </div>
+
+          <!-- L2 Cache Node -->
+          <div id="node-l2" class="p-2.5 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 transition-all duration-200">
+            <div class="text-[10px] font-mono text-amber-500 font-bold" id="node-l2-lat">5 ns</div>
+            <div class="text-xs sm:text-sm font-extrabold mt-0.5">L2 Cache</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">Buffer Blok</div>
+          </div>
+
+          <!-- RAM Node -->
+          <div id="node-ram" class="p-2.5 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 transition-all duration-200">
+            <div class="text-[10px] font-mono text-rose-500 font-bold" id="node-ram-lat">50 ns</div>
+            <div class="text-xs sm:text-sm font-extrabold mt-0.5">RAM</div>
+            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">DRAM Kamus</div>
+          </div>
+        </div>
+
+        <!-- Bus Status Description -->
+        <div id="bus-status-bar" class="mt-3 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">
+          <span id="bus-log-text">Menunggu akses kata/prediksi dari keyboard...</span>
+          <span id="bus-latency-pill" class="font-bold text-indigo-500 shrink-0">0 ns</span>
+        </div>
+
+        <!-- Mini Live Counters -->
+        <div class="grid grid-cols-4 gap-2 mt-3 text-center">
+          <div class="bg-emerald-500/10 border border-emerald-500/20 rounded-xl p-2">
+            <div class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">L1 Hit</div>
+            <div id="stat-l1-hits" class="font-mono font-extrabold text-sm sm:text-base text-emerald-600 dark:text-emerald-300">0</div>
+          </div>
+          <div class="bg-amber-500/10 border border-amber-500/20 rounded-xl p-2">
+            <div class="text-[10px] font-semibold text-amber-600 dark:text-amber-400">L2 Hit</div>
+            <div id="stat-l2-hits" class="font-mono font-extrabold text-sm sm:text-base text-amber-600 dark:text-amber-300">0</div>
+          </div>
+          <div class="bg-rose-500/10 border border-rose-500/20 rounded-xl p-2">
+            <div class="text-[10px] font-semibold text-rose-600 dark:text-rose-400">Miss (RAM)</div>
+            <div id="stat-misses" class="font-mono font-extrabold text-sm sm:text-base text-rose-600 dark:text-rose-300">0</div>
+          </div>
+          <div class="bg-indigo-500/10 border border-indigo-500/20 rounded-xl p-2">
+            <div class="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">Total Latensi</div>
+            <div id="stat-total-latency" class="font-mono font-extrabold text-sm sm:text-base text-indigo-600 dark:text-indigo-300">0ns</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- L1 Cache Table -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-sm bg-emerald-500"></span>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider">L1 Data Cache (On-Chip SRAM)</h3>
+          </div>
+          <span id="l1-meta-info" class="text-[11px] font-mono text-slate-500 dark:text-slate-400">4 Slot • 1 ns</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse font-mono text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500 dark:text-slate-400">
+                <th class="py-1.5 px-2">Set/Way</th>
+                <th class="py-1.5 px-2">V</th>
+                <th class="py-1.5 px-2">Tag</th>
+                <th class="py-1.5 px-2">Blok Kata & Prediksi</th>
+                <th class="py-1.5 px-2 text-right" id="l1-policy-col">LRU</th>
+              </tr>
+            </thead>
+            <tbody id="l1-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- L2 Cache Table -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex-1">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-sm bg-amber-500"></span>
+            <h3 class="text-xs font-extrabold uppercase tracking-wider">L2 Unified Cache (Secondary SRAM)</h3>
+          </div>
+          <span id="l2-meta-info" class="text-[11px] font-mono text-slate-500 dark:text-slate-400">8 Slot • 5 ns</span>
+        </div>
+        <div class="overflow-x-auto max-h-60 overflow-y-auto">
+          <table class="w-full text-left border-collapse font-mono text-xs">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-[10px] uppercase text-slate-500 dark:text-slate-400">
+                <th class="py-1.5 px-2">Set/Way</th>
+                <th class="py-1.5 px-2">V</th>
+                <th class="py-1.5 px-2">Tag</th>
+                <th class="py-1.5 px-2">Blok Kata & Prediksi</th>
+                <th class="py-1.5 px-2 text-right" id="l2-policy-col">LRU</th>
+              </tr>
+            </thead>
+            <tbody id="l2-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- CONFIGURATION MODAL -->
+  <div id="config-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl animate-pop">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div>
+          <h2 class="text-lg font-extrabold">Konfigurasi Arsitektur Cache</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Sesuaikan parameter hardware L1 & L2 Cache untuk simulasi</p>
+        </div>
+        <button onclick="closeConfigModal()" class="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-500">✕</button>
+      </div>
+
+      <div class="space-y-4 my-4 text-sm">
+        <!-- Mapping Policy -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            1. Kebijakan Pemetaan (Cache Mapping Policy)
+          </label>
+          <select id="cfg-mapping" class="w-full rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="direct">Direct Mapped (1-Way • Rawan Conflict Miss)</option>
+            <option value="2way" selected>2-Way Set Associative (Seimbang & Populer)</option>
+            <option value="4way">4-Way Set Associative (Minim Conflict Miss)</option>
+          </select>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+            Menentukan berapa banyak kandidat slot (way) yang bisa ditempati oleh sebuah blok kata pada index set tertentu.
+          </p>
+        </div>
+
+        <!-- Replacement Policy -->
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            2. Kebijakan Penggantian Baris (Replacement Policy)
+          </label>
+          <select id="cfg-replacement" class="w-full rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="LRU" selected>LRU (Least Recently Used) — Pertahankan kata terbaru</option>
+            <option value="FIFO">FIFO (First-In First-Out) — Buang blok paling awal masuk</option>
+          </select>
+        </div>
+
+        <!-- Cache Sizes -->
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              Ukuran L1 Cache (1 ns)
+            </label>
+            <select id="cfg-l1-size" class="w-full rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-mono font-semibold">
+              <option value="4" selected>4 Blok (Kapasitas Ketat)</option>
+              <option value="8">8 Blok (Kapasitas Lega)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              Ukuran L2 Cache (5 ns)
+            </label>
+            <select id="cfg-l2-size" class="w-full rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-3 py-2 text-sm font-mono font-semibold">
+              <option value="8" selected>8 Blok (Standar)</option>
+              <option value="16">16 Blok (Besar)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <button onclick="closeConfigModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 transition">
+          Batal
+        </button>
+        <button onclick="applyConfigAndReset()" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/25 transition">
+          Terapkan & Mulai Ulang
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANALYTICS DASHBOARD MODAL -->
+  <div id="analytics-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-4xl w-full p-5 sm:p-6 shadow-2xl my-auto animate-pop">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div>
+          <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">
+            Laporan Evaluasi Arsitektur • Kelompok 7
+          </span>
+          <h2 class="text-xl font-extrabold mt-1">Dashboard Analitik Kinerja Cache</h2>
+        </div>
+        <button onclick="closeAnalyticsDashboard()" class="p-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-bold">
+          ✕ Tutup
+        </button>
+      </div>
+
+      <!-- 4 Key Metrics Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 my-4">
+        <div class="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25">
+          <div class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Hit Ratio Total</div>
+          <div id="dash-hit-ratio" class="font-mono text-2xl font-extrabold text-emerald-600 dark:text-emerald-300 mt-1">0.0%</div>
+          <div id="dash-hit-detail" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">0 Hit dari 0 Akses</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/25">
+          <div class="text-xs font-semibold text-indigo-600 dark:text-indigo-400">Speedup Factor</div>
+          <div id="dash-speedup" class="font-mono text-2xl font-extrabold text-indigo-600 dark:text-indigo-300 mt-1">1.00x</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">vs Tanpa Cache (50ns)</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-violet-500/10 border border-violet-500/25">
+          <div class="text-xs font-semibold text-violet-600 dark:text-violet-400">Throughput</div>
+          <div id="dash-throughput" class="font-mono text-2xl font-extrabold text-violet-600 dark:text-violet-300 mt-1">0.0</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Prediksi / milidetik</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25">
+          <div class="text-xs font-semibold text-amber-600 dark:text-amber-400">Avg. Memory Access</div>
+          <div id="dash-amat" class="font-mono text-2xl font-extrabold text-amber-600 dark:text-amber-300 mt-1">0.0 ns</div>
+          <div id="dash-total-ns" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Total: 0 ns</div>
+        </div>
+      </div>
+
+      <!-- Charts & Technical Breakdown -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 my-4">
+        <!-- Canvas Chart -->
+        <div class="md:col-span-6 bg-slate-100 dark:bg-slate-950 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 flex flex-col">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            Distribusi Akses Memori (L1 vs L2 vs RAM)
+          </h3>
+          <div class="relative flex-1 min-h-[190px] w-full">
+            <canvas id="analytics-canvas" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+        <!-- Automated Technical Analysis -->
+        <div class="md:col-span-6 bg-slate-100 dark:bg-slate-950 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 flex flex-col justify-between">
+          <div>
+            <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-500 mb-2">
+              Analisis Teknis Arsitektur Komputer
+            </h3>
+            <p id="dash-analysis-text" class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed space-y-2">
+              Belum ada data akses yang cukup. Mulailah mengetik atau jalankan simulasi untuk melihat analisis teknis performa L1/L2 Cache.
+            </p>
+          </div>
+          <div class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            Konfigurasi: <span id="dash-cfg-summary" class="text-slate-800 dark:text-slate-200 font-semibold">-</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Actions -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <button onclick="closeAnalyticsDashboard(); openConfigModal();" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 transition">
+          ⚙ Ubah Konfigurasi Cache
+        </button>
+        <div class="flex items-center gap-2">
+          <button onclick="closeAnalyticsDashboard(); resetSimulationState();" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/25 transition">
+            ↻ Main Lagi (Reset Sesi)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * CACHEKEY: SMART KEYBOARD & PREDICTIVE CACHE SIMULATOR (KELOMPOK 7 - OAK)
+     * ============================================================================
+     * Arsitektur Simulasi:
+     * 1. Main Memory (RAM) menyimpan kamus kosakata Bahasa Indonesia beserta
+     *    pasangan prediksi kata berikutnya (SLM Bigram Model) dalam blok-blok memori.
+     * 2. CPU mengakses kata yang diketik/dipilih -> Mengecek L1 Cache (1 ns) ->
+     *    jika Miss mengecek L2 Cache (5 ns) -> jika Miss mengambil blok dari RAM (50 ns)
+     *    lalu menyalin blok ke L2 dan L1 (Inclusive Cache Policy).
+     * 3. Mendukung Direct Mapped, 2-Way Set Associative, 4-Way Set Associative,
+     *    serta kebijakan penggantian LRU dan FIFO.
+     */
+
+    // 1. KAMUS RAM & MODEL BAHASA KECIL (SLM BIGRAM)
+    const SLM_DICTIONARY = {
+      "halo": ["dosen", "teman", "kelompok"],
+      "dosen": ["progres", "kami", "sudah"],
+      "progres": ["simulasi", "makalah", "kelompok"],
+      "simulasi": ["cache", "keyboard", "sudah"],
+      "cache": ["hit", "miss", "memory"],
+      "keyboard": ["pintar", "prediktif", "sangat"],
+      "pintar": ["dan", "cepat", "sekali"],
+      "prediktif": ["berjalan", "lancar", "instan"],
+      "sudah": ["selesai", "siap", "diuji"],
+      "selesai": ["dan", "siap", "presentasi"],
+      "siap": ["presentasi", "kirim", "uji"],
+      "presentasi": ["besok", "hari", "ini"],
+      "kelompok": ["tujuh", "kami", "siap"],
+      "tujuh": ["membahas", "cache", "memori"],
+      "memori": ["utama", "cepat", "sram"],
+      "sram": ["lebih", "cepat", "dari"],
+      "dram": ["butuh", "refresh", "berkala"],
+      "saya": ["sudah", "otw", "sedang"],
+      "otw": ["ke", "kampus", "sekarang"],
+      "kampus": ["sekarang", "ya", "pagi"],
+      "tolong": ["kirim", "cek", "bantu"],
+      "kirim": ["file", "laporan", "sekarang"],
+      "file": ["makalah", "slide", "kode"],
+      "makalah": ["dan", "slide", "sudah"],
+      "slide": ["presentasi", "sudah", "siap"],
+      "baik": ["terima", "kasih", "siap"],
+      "terima": ["kasih", "banyak", "ya"],
+      "kasih": ["banyak", "info", "nya"],
+      "cepat": ["dan", "efisien", "sekali"],
+      "data": ["blok", "diakses", "instan"],
+      "blok": ["memori", "disalin", "ke"]
+    };
+
+    const DEFAULT_PREDICTIONS = ["halo", "saya", "sudah"];
+
+    // Skenario Chat untuk Mode 1 (Smart Reply Rush)
+    const RUSH_SCENARIOS = [
+      {
+        sender: "Dosen Pengampu OAK",
+        avatar: "DSN",
+        message: "Halo Kelompok 7, bagaimana progres simulasi cache keyboard pintar?",
+        target: ["halo", "dosen", "progres", "simulasi", "cache", "sudah", "selesai"]
+      },
+      {
+        sender: "Ketua Kelompok 7",
+        avatar: "KT7",
+        message: "Teman-teman, file makalah dan slide presentasi kapan siap dikirim?",
+        target: ["file", "makalah", "dan", "slide", "presentasi", "sudah", "siap"]
+      },
+      {
+        sender: "Asisten Praktikum",
+        avatar: "ASP",
+        message: "Kenapa L1 cache memakai SRAM untuk teks prediktif instan?",
+        target: ["sram", "lebih", "cepat", "dari", "dram", "memori", "utama"]
+      },
+      {
+        sender: "Rekan Tim",
+        avatar: "TIM",
+        message: "Kamu posisi di mana? Kita mau uji coba demo keyboard pintar.",
+        target: ["saya", "sudah", "otw", "ke", "kampus", "sekarang"]
+      },
+      {
+        sender: "Koordinator Kelas",
+        avatar: "KOR",
+        message: "Tolong kirim kode simulasi kelompok tujuh hari ini ya!",
+        target: ["baik", "terima", "kasih", "saya", "kirim", "sekarang"]
+      }
+    ];
+
+    // Skenario Auto-Benchmark (24 token dengan temporal & spatial locality)
+    const AUTO_BENCHMARK_SEQUENCE = [
+      "halo", "dosen", "progres", "simulasi",
+      "cache", "keyboard", "pintar", "prediktif",
+      "cache", "hit", "sangat", "cepat",       // 'cache', 'cepat' -> temporal locality
+      "progres", "simulasi", "cache", "sudah",  // 'progres', 'simulasi', 'cache' -> hit
+      "selesai", "dan", "siap", "presentasi",
+      "file", "makalah", "slide", "presentasi"  // 'presentasi' -> hit
+    ];
+
+    // 2. KONFIGURASI & STATE SIMULASI
+    let config = {
+      mapping: '2way',      // 'direct' | '2way' | '4way'
+      replacement: 'LRU',   // 'LRU' | 'FIFO'
+      l1Size: 4,            // 4 atau 8 slot
+      l2Size: 8,            // 8 atau 16 slot
+      l1Latency: 1,         // 1 ns
+      l2Latency: 5,         // 5 ns
+      ramLatency: 50        // 50 ns
+    };
+
+    let state = {
+      mode: 'rush',         // 'rush' | 'sandbox' | 'auto'
+      l1Sets: [],
+      l2Sets: [],
+      clockTick: 0,
+      stats: {
+        totalAccess: 0,
+        l1Hits: 0,
+        l2Hits: 0,
+        misses: 0,
+        totalLatency: 0,
+        evictions: 0
+      },
+      // Typing & Game State
+      committedWords: [],
+      currentBuffer: "",
+      predictions: [...DEFAULT_PREDICTIONS],
+      // Rush Mode State
+      rushIndex: 0,
+      score: 0,
+      combo: 1,
+      timeLeft: 60,
+      timerInterval: null,
+      // Auto Benchmark State
+      autoInterval: null,
+      autoStep: 0,
+      // Highlight tracking
+      lastHighlight: { level: null, setIdx: -1, wayIdx: -1, type: null }
+    };
+
+    // 3. FUNGSI HASH & PEMETAAN MEMORI (SIMULASI ALAMAT BLOK KATA)
+    function computeWordAddress(word) {
+      const clean = word.toLowerCase().trim();
+      let hash = 0;
+      for (let i = 0; i < clean.length; i++) {
+        hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
+      }
+      // Alamat blok 16-bit simulasi (misal 0x1A40)
+      const blockAddr = (hash & 0x0FFF) + 0x1000;
+      return {
+        word: clean,
+        blockAddr: blockAddr,
+        hexAddr: '0x' + blockAddr.toString(16).toUpperCase()
+      };
+    }
+
+    function getWaysCount(mapping, totalSlots) {
+      if (mapping === 'direct') return 1;
+      if (mapping === '2way') return Math.min(2, totalSlots);
+      if (mapping === '4way') return Math.min(4, totalSlots);
+      return 1;
+    }
+
+    function initCacheStructure() {
+      const l1Ways = getWaysCount(config.mapping, config.l1Size);
+      const l1NumSets = Math.max(1, Math.floor(config.l1Size / l1Ways));
+
+      const l2Ways = getWaysCount(config.mapping, config.l2Size);
+      const l2NumSets = Math.max(1, Math.floor(config.l2Size / l2Ways));
+
+      state.l1Sets = Array.from({ length: l1NumSets }, (_, sIdx) =>
+        Array.from({ length: l1Ways }, (_, wIdx) => ({
+          setIdx: sIdx,
+          wayIdx: wIdx,
+          valid: false,
+          tag: '-',
+          word: '',
+          preds: [],
+          lastUsed: 0,
+          insertedAt: 0
+        }))
+      );
+
+      state.l2Sets = Array.from({ length: l2NumSets }, (_, sIdx) =>
+        Array.from({ length: l2Ways }, (_, wIdx) => ({
+          setIdx: sIdx,
+          wayIdx: wIdx,
+          valid: false,
+          tag: '-',
+          word: '',
+          preds: [],
+          lastUsed: 0,
+          insertedAt: 0
+        }))
+      );
+    }
+
+    // 4. LOGIKA INTI CACHE LOOKUP, ALLOCATION & REPLACEMENT (LRU / FIFO)
+    function accessWordInCache(rawWord) {
+      const cleanWord = rawWord.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!cleanWord) return null;
+
+      state.clockTick++;
+      state.stats.totalAccess++;
+
+      const addrInfo = computeWordAddress(cleanWord);
+      const l1NumSets = state.l1Sets.length;
+      const l2NumSets = state.l2Sets.length;
+
+      const l1SetIdx = addrInfo.blockAddr % l1NumSets;
+      const l1Tag = 'T' + Math.floor(addrInfo.blockAddr / l1NumSets).toString(16).toUpperCase();
+
+      const l2SetIdx = addrInfo.blockAddr % l2NumSets;
+      const l2Tag = 'T' + Math.floor(addrInfo.blockAddr / l2NumSets).toString(16).toUpperCase();
+
+      // Cek L1 Cache terlebih dahulu
+      const l1Set = state.l1Sets[l1SetIdx];
+      const l1HitWay = l1Set.findIndex(line => line.valid && line.word === cleanWord);
+
+      if (l1HitWay !== -1) {
+        // L1 CACHE HIT!
+        l1Set[l1HitWay].lastUsed = state.clockTick;
+        state.stats.l1Hits++;
+        state.stats.totalLatency += config.l1Latency;
+        state.lastHighlight = { level: 'L1', setIdx: l1SetIdx, wayIdx: l1HitWay, type: 'HIT' };
+
+        const preds = l1Set[l1HitWay].preds;
+        updateVisualFeedback('L1_HIT', cleanWord, addrInfo.hexAddr, config.l1Latency, `Set ${l1SetIdx} Way ${l1HitWay}`);
+        renderCacheTables();
+        updateLiveStatsUI();
+        return { status: 'L1_HIT', latency: config.l1Latency, preds };
+      }
+
+      // L1 Miss -> Cek L2 Cache
+      const l2Set = state.l2Sets[l2SetIdx];
+      const l2HitWay = l2Set.findIndex(line => line.valid && line.word === cleanWord);
+
+      if (l2HitWay !== -1) {
+        // L2 CACHE HIT!
+        l2Set[l2HitWay].lastUsed = state.clockTick;
+        state.stats.l2Hits++;
+        const latency = config.l1Latency + config.l2Latency;
+        state.stats.totalLatency += latency;
+
+        // Promosikan blok dari L2 ke L1
+        const preds = l2Set[l2HitWay].preds;
+        const installedL1Way = installBlockToCache(state.l1Sets, l1SetIdx, l1Tag, cleanWord, preds);
+        state.lastHighlight = { level: 'L1', setIdx: l1SetIdx, wayIdx: installedL1Way.wayIdx, type: installedL1Way.evicted ? 'EVICT' : 'L2_PROMOTE' };
+
+        updateVisualFeedback(
+          'L2_HIT',
+          cleanWord,
+          addrInfo.hexAddr,
+          latency,
+          installedL1Way.evicted ? `L2 Hit → Timpa L1 (${installedL1Way.evictedWord})` : `L2 Hit → Salin ke L1 Set ${l1SetIdx}`
+        );
+        renderCacheTables();
+        updateLiveStatsUI();
+        return { status: 'L2_HIT', latency, preds };
+      }
+
+      // L1 & L2 Miss -> Fetch dari Main Memory (RAM)
+      state.stats.misses++;
+      const totalMissLatency = config.l1Latency + config.l2Latency + config.ramLatency;
+      state.stats.totalLatency += totalMissLatency;
+
+      // Ambil blok kata + prediksi bigram dari RAM
+      const preds = SLM_DICTIONARY[cleanWord] || generateFallbackPredictions(cleanWord);
+
+      // Simpan ke L2 dan L1 (Inclusive)
+      installBlockToCache(state.l2Sets, l2SetIdx, l2Tag, cleanWord, preds);
+      const installedL1 = installBlockToCache(state.l1Sets, l1SetIdx, l1Tag, cleanWord, preds);
+
+      state.lastHighlight = {
+        level: 'L1',
+        setIdx: l1SetIdx,
+        wayIdx: installedL1.wayIdx,
+        type: installedL1.evicted ? 'EVICT' : 'MISS_FILL'
+      };
+
+      updateVisualFeedback(
+        'MISS',
+        cleanWord,
+        addrInfo.hexAddr,
+        totalMissLatency,
+        installedL1.evicted
+          ? `RAM Fetch → Eviksi "${installedL1.evictedWord}" (${config.replacement})`
+          : `RAM Fetch (${addrInfo.hexAddr}) → Muat ke L2 & L1`
+      );
+      renderCacheTables();
+      updateLiveStatsUI();
+      return { status: 'MISS', latency: totalMissLatency, preds };
+    }
+
+    function installBlockToCache(cacheSets, setIdx, tag, word, preds) {
+      const set = cacheSets[setIdx];
+      // Cari slot kosong dulu
+      let targetWay = set.findIndex(line => !line.valid);
+      let evicted = false;
+      let evictedWord = '';
+
+      if (targetWay === -1) {
+        // Set penuh -> Jalankan Replacement Policy (LRU atau FIFO)
+        evicted = true;
+        state.stats.evictions++;
+        targetWay = 0;
+        for (let i = 1; i < set.length; i++) {
+          if (config.replacement === 'LRU') {
+            if (set[i].lastUsed < set[targetWay].lastUsed) {
+              targetWay = i;
+            }
+          } else {
+            // FIFO
+            if (set[i].insertedAt < set[targetWay].insertedAt) {
+              targetWay = i;
+            }
+          }
+        }
+        evictedWord = set[targetWay].word;
+      }
+
+      set[targetWay] = {
+        setIdx,
+        wayIdx: targetWay,
+        valid: true,
+        tag,
+        word,
+        preds,
+        lastUsed: state.clockTick,
+        insertedAt: state.clockTick
+      };
+
+      return { wayIdx: targetWay, evicted, evictedWord };
+    }
+
+    function generateFallbackPredictions(word) {
+      if (word.endsWith('kan') || word.endsWith('i')) return ["sekarang", "data", "ini"];
+      if (word.length <= 3) return ["dan", "yang", "untuk"];
+      return ["sudah", "sangat", "efisien"];
+    }
+
+    // 5. VISUALISASI ALIRAN DATA & TABEL CACHE
+    function updateVisualFeedback(status, word, hexAddr, latency, detailText) {
+      const nodeCpu = document.getElementById('node-cpu');
+      const nodeL1 = document.getElementById('node-l1');
+      const nodeL2 = document.getElementById('node-l2');
+      const nodeRam = document.getElementById('node-ram');
+      const badge = document.getElementById('last-access-badge');
+      const logText = document.getElementById('bus-log-text');
+      const latPill = document.getElementById('bus-latency-pill');
+      const toast = document.getElementById('latency-toast');
+
+      // Reset node styles
+      const baseNode = "p-2.5 rounded-xl border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-850 transition-all duration-200";
+      nodeL1.className = baseNode;
+      nodeL2.className = baseNode;
+      nodeRam.className = baseNode;
+      nodeCpu.className = "p-2.5 rounded-xl border-2 border-indigo-500 bg-indigo-500/20 scale-105 transition-all duration-200";
+
+      if (status === 'L1_HIT') {
+        nodeL1.className = "p-2.5 rounded-xl border-2 border-emerald-500 bg-emerald-500/20 scale-105 shadow-lg shadow-emerald-500/20 transition-all duration-200";
+        badge.className = "text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-500 border border-emerald-500/30";
+        badge.textContent = "⚡ L1 CACHE HIT";
+        latPill.className = "font-bold text-emerald-500 shrink-0";
+        toast.className = "font-mono font-bold text-emerald-500";
+        toast.textContent = `⚡ L1 HIT "${word}" (+${latency} ns)`;
+      } else if (status === 'L2_HIT') {
+        nodeL1.className = "p-2.5 rounded-xl border-2 border-emerald-500/60 bg-emerald-500/10 transition-all duration-200";
+        nodeL2.className = "p-2.5 rounded-xl border-2 border-amber-500 bg-amber-500/20 scale-105 shadow-lg shadow-amber-500/20 transition-all duration-200";
+        badge.className = "text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-500 border border-amber-500/30";
+        badge.textContent = "🔶 L2 CACHE HIT";
+        latPill.className = "font-bold text-amber-500 shrink-0";
+        toast.className = "font-mono font-bold text-amber-500";
+        toast.textContent = `🔶 L2 HIT "${word}" (+${latency} ns)`;
+      } else {
+        nodeL1.className = "p-2.5 rounded-xl border-2 border-rose-500/40 bg-rose-500/5 transition-all duration-200";
+        nodeL2.className = "p-2.5 rounded-xl border-2 border-rose-500/40 bg-rose-500/5 transition-all duration-200";
+        nodeRam.className = "p-2.5 rounded-xl border-2 border-rose-500 bg-rose-500/20 scale-105 shadow-lg shadow-rose-500/20 transition-all duration-200";
+        badge.className = "text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-500 border border-rose-500/30";
+        badge.textContent = "🐢 CACHE MISS (RAM)";
+        latPill.className = "font-bold text-rose-500 shrink-0";
+        toast.className = "font-mono font-bold text-rose-500";
+        toast.textContent = `🐢 MISS "${word}" → Fetch RAM (+${latency} ns)`;
+      }
+
+      logText.textContent = `[${word.toUpperCase()}] ${detailText}`;
+      latPill.textContent = `+${latency} ns`;
+
+      setTimeout(() => {
+        nodeCpu.className = "p-2.5 rounded-xl border-2 border-indigo-500/40 bg-indigo-500/10 transition-all duration-200";
+      }, 350);
+    }
+
+    function renderCacheTables() {
+      const l1Body = document.getElementById('l1-table-body');
+      const l2Body = document.getElementById('l2-table-body');
+      const policyLabel = config.replacement;
+
+      document.getElementById('l1-policy-col').textContent = policyLabel;
+      document.getElementById('l2-policy-col').textContent = policyLabel;
+
+      l1Body.innerHTML = '';
+      state.l1Sets.forEach((set, sIdx) => {
+        set.forEach((line, wIdx) => {
+          const isHighlighted = state.lastHighlight.level === 'L1' &&
+                                state.lastHighlight.setIdx === sIdx &&
+                                state.lastHighlight.wayIdx === wIdx;
+          let rowClass = "transition-colors duration-200 ";
+          if (isHighlighted) {
+            if (state.lastHighlight.type === 'HIT') rowClass += "bg-emerald-500/20 font-bold";
+            else if (state.lastHighlight.type === 'EVICT') rowClass += "bg-rose-500/20 font-bold";
+            else rowClass += "bg-indigo-500/20 font-bold";
+          }
+
+          const orderMetric = line.valid ? (config.replacement === 'LRU' ? `#${line.lastUsed}` : `T${line.insertedAt}`) : '-';
+          const tr = document.createElement('tr');
+          tr.className = rowClass;
+          tr.innerHTML = `
+            <td class="py-1.5 px-2 text-slate-500">S${sIdx}:W${wIdx}</td>
+            <td class="py-1.5 px-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${line.valid ? 'bg-emerald-500/20 text-emerald-500' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}">
+                ${line.valid ? '1' : '0'}
+              </span>
+            </td>
+            <td class="py-1.5 px-2 text-indigo-500">${line.tag}</td>
+            <td class="py-1.5 px-2">
+              ${line.valid
+                ? `<span class="font-bold text-slate-800 dark:text-slate-100">${line.word}</span> <span class="text-[10px] text-slate-400">[${line.preds.slice(0, 2).join(', ')}]</span>`
+                : `<span class="text-slate-400 italic">kosong</span>`
+              }
+            </td>
+            <td class="py-1.5 px-2 text-right text-slate-500">${orderMetric}</td>
+          `;
+          l1Body.appendChild(tr);
+        });
+      });
+
+      l2Body.innerHTML = '';
+      state.l2Sets.forEach((set, sIdx) => {
+        set.forEach((line, wIdx) => {
+          const orderMetric = line.valid ? (config.replacement === 'LRU' ? `#${line.lastUsed}` : `T${line.insertedAt}`) : '-';
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td class="py-1.5 px-2 text-slate-500">S${sIdx}:W${wIdx}</td>
+            <td class="py-1.5 px-2">
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${line.valid ? 'bg-amber-500/20 text-amber-500' : 'bg-slate-200 dark:bg-slate-800 text-slate-400'}">
+                ${line.valid ? '1' : '0'}
+              </span>
+            </td>
+            <td class="py-1.5 px-2 text-amber-500">${line.tag}</td>
+            <td class="py-1.5 px-2">
+              ${line.valid
+                ? `<span class="font-bold text-slate-800 dark:text-slate-100">${line.word}</span> <span class="text-[10px] text-slate-400">[${line.preds.slice(0, 2).join(', ')}]</span>`
+                : `<span class="text-slate-400 italic">kosong</span>`
+              }
+            </td>
+            <td class="py-1.5 px-2 text-right text-slate-500">${orderMetric}</td>
+          `;
+          l2Body.appendChild(tr);
+        });
+      });
+    }
+
+    function updateLiveStatsUI() {
+      const { totalAccess, l1Hits, l2Hits, misses, totalLatency } = state.stats;
+      const totalHits = l1Hits + l2Hits;
+      const hitRatio = totalAccess > 0 ? ((totalHits / totalAccess) * 100).toFixed(1) : '0.0';
+
+      document.getElementById('stat-l1-hits').textContent = l1Hits;
+      document.getElementById('stat-l2-hits').textContent = l2Hits;
+      document.getElementById('stat-misses').textContent = misses;
+      document.getElementById('stat-total-latency').textContent = `${totalLatency}ns`;
+      document.getElementById('live-hit-ratio').textContent = `Hit Ratio: ${hitRatio}%`;
+    }
+
+    // 6. KEYBOARD INTERAKTIF & PREDICTIVE ENGINE
+    function buildVirtualKeyboard() {
+      const row1 = ['Q','W','E','R','T','Y','U','I','O','P'];
+      const row2 = ['A','S','D','F','G','H','J','K','L'];
+      const row3 = ['Z','X','C','V','B','N','M'];
+
+      const renderRow = (keys, containerId) => {
+        const container = document.getElementById(containerId);
+        container.innerHTML = '';
+        keys.forEach(k => {
+          const btn = document.createElement('button');
+          btn.id = `vkey-${k}`;
+          btn.type = 'button';
+          btn.className = 'key-btn py-2.5 sm:py-3 rounded-lg bg-white dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 border border-slate-300/80 dark:border-slate-700 font-mono text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 shadow-sm';
+          btn.textContent = k;
+          btn.onclick = () => handleCharInput(k.toLowerCase());
+          container.appendChild(btn);
+        });
+      };
+
+      renderRow(row1, 'kb-row-1');
+      renderRow(row2, 'kb-row-2');
+      renderRow(row3, 'kb-row-3');
+    }
+
+    function renderPredictiveBar() {
+      const bar = document.getElementById('predictive-bar');
+      bar.innerHTML = '';
+
+      // Cek apakah kandidat prediksi sudah ada di L1/L2 Cache untuk memberi badge indikator
+      state.predictions.slice(0, 3).forEach((predWord) => {
+        const inL1 = state.l1Sets.some(set => set.some(line => line.valid && line.word === predWord));
+        const inL2 = state.l2Sets.some(set => set.some(line => line.valid && line.word === predWord));
+
+        let badgeHtml = `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-400">RAM</span>`;
+        if (inL1) {
+          badgeHtml = `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 font-bold">L1</span>`;
+        } else if (inL2) {
+          badgeHtml = `<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400 font-bold">L2</span>`;
+        }
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'key-btn px-2.5 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/25 border border-indigo-500/30 flex items-center justify-between gap-1.5 text-left transition';
+        btn.innerHTML = `
+          <span class="font-mono text-xs sm:text-sm font-bold text-indigo-700 dark:text-indigo-200 truncate">${predWord}</span>
+          ${badgeHtml}
+        `;
+        btn.onclick = () => selectPredictedWord(predWord);
+        bar.appendChild(btn);
+      });
+    }
+
+    function handleCharInput(char) {
+      if (state.mode === 'auto') return;
+      state.currentBuffer += char;
+      updateComposedTextUI();
+
+      // Filter prediksi awal berdasarkan prefix yang sedang diketik
+      const prefix = state.currentBuffer.toLowerCase();
+      const matches = Object.keys(SLM_DICTIONARY).filter(w => w.startsWith(prefix));
+      if (matches.length > 0) {
+        const lastCommitted = state.committedWords[state.committedWords.length - 1];
+        const contextPreds = (lastCommitted && SLM_DICTIONARY[lastCommitted]) ? SLM_DICTIONARY[lastCommitted] : [];
+        const merged = Array.from(new Set([...contextPreds.filter(w => w.startsWith(prefix)), ...matches])).slice(0, 3);
+        if (merged.length > 0) {
+          state.predictions = merged;
+          renderPredictiveBar();
+        }
+      }
+    }
+
+    function handleVirtualBackspace() {
+      if (state.mode === 'auto') return;
+      if (state.currentBuffer.length > 0) {
+        state.currentBuffer = state.currentBuffer.slice(0, -1);
+      } else if (state.committedWords.length > 0) {
+        state.committedWords.pop();
+      }
+      updateComposedTextUI();
+    }
+
+    function handleVirtualSpace() {
+      if (state.mode === 'auto') return;
+      if (state.currentBuffer.trim().length > 0) {
+        commitWord(state.currentBuffer.trim());
+      }
+    }
+
+    function selectPredictedWord(word) {
+      if (state.mode === 'auto') return;
+      commitWord(word);
+    }
+
+    function commitWord(word) {
+      const clean = word.toLowerCase().trim();
+      if (!clean) return;
+
+      const accessRes = accessWordInCache(clean);
+      state.committedWords.push(clean);
+      state.currentBuffer = "";
+
+      if (accessRes && accessRes.preds) {
+        state.predictions = accessRes.preds;
+      }
+
+      updateComposedTextUI();
+      renderPredictiveBar();
+
+      if (state.mode === 'rush') {
+        evaluateRushProgress(accessRes);
+      }
+    }
+
+    function clearCurrentInput() {
+      state.committedWords = [];
+      state.currentBuffer = "";
+      state.predictions = [...DEFAULT_PREDICTIONS];
+      updateComposedTextUI();
+      renderPredictiveBar();
+    }
+
+    function updateComposedTextUI() {
+      const committedEl = document.getElementById('committed-words');
+      const bufferEl = document.getElementById('current-buffer');
+      committedEl.textContent = state.committedWords.length > 0 ? state.committedWords.join(' ') + ' ' : '';
+      bufferEl.textContent = state.currentBuffer;
+    }
+
+    // 7. LOGIKA MODE 1: SMART REPLY RUSH
+    function loadRushScenario() {
+      const scenario = RUSH_SCENARIOS[state.rushIndex % RUSH_SCENARIOS.length];
+      document.getElementById('chat-sender').textContent = `${scenario.sender} • Pesan Masuk`;
+      document.getElementById('incoming-message').textContent = `"${scenario.message}"`;
+
+      state.committedWords = [];
+      state.currentBuffer = "";
+      updateComposedTextUI();
+
+      // Set prediksi awal yang relevan agar pemain langsung bisa merasakan smart reply
+      state.predictions = [
+        scenario.target[0],
+        scenario.target[1] || "sudah",
+        "baik"
+      ];
+      renderPredictiveBar();
+      renderRushTargetWords();
+    }
+
+    function renderRushTargetWords() {
+      const scenario = RUSH_SCENARIOS[state.rushIndex % RUSH_SCENARIOS.length];
+      const container = document.getElementById('target-words-display');
+      container.innerHTML = '';
+
+      scenario.target.forEach((word, idx) => {
+        const typedWord = state.committedWords[idx];
+        const span = document.createElement('span');
+        if (typedWord === word) {
+          span.className = "px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 line-through opacity-75";
+        } else if (idx === state.committedWords.length) {
+          span.className = "px-2 py-0.5 rounded-md bg-indigo-600 text-white shadow-sm animate-pulse";
+        } else {
+          span.className = "px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700";
+        }
+        span.textContent = word;
+        container.appendChild(span);
+      });
+    }
+
+    function evaluateRushProgress(accessRes) {
+      const scenario = RUSH_SCENARIOS[state.rushIndex % RUSH_SCENARIOS.length];
+      const currentIdx = state.committedWords.length - 1;
+      const expectedWord = scenario.target[currentIdx];
+      const actualWord = state.committedWords[currentIdx];
+
+      if (actualWord === expectedWord) {
+        // Tambah skor berdasarkan kecepatan Cache Hit!
+        let basePoints = 100;
+        if (accessRes.status === 'L1_HIT') basePoints = 250;
+        else if (accessRes.status === 'L2_HIT') basePoints = 175;
+
+        state.score += basePoints * state.combo;
+        state.combo = Math.min(5, state.combo + 1);
+
+        // Siapkan prediksi berikutnya sesuai kata target selanjutnya
+        const nextTarget = scenario.target[currentIdx + 1];
+        if (nextTarget) {
+          const otherPreds = (SLM_DICTIONARY[actualWord] || DEFAULT_PREDICTIONS).filter(w => w !== nextTarget);
+          state.predictions = [nextTarget, ...otherPreds].slice(0, 3);
+          renderPredictiveBar();
+        }
+      } else {
+        state.combo = 1;
+      }
+
+      document.getElementById('hud-score').textContent = state.score;
+      document.getElementById('hud-combo').textContent = `x${state.combo}`;
+      renderRushTargetWords();
+
+      // Cek jika seluruh kalimat target selesai
+      if (state.committedWords.length >= scenario.target.length) {
+        state.score += 300;
+        document.getElementById('hud-score').textContent = state.score;
+        setTimeout(() => {
+          state.rushIndex++;
+          loadRushScenario();
+        }, 450);
+      }
+    }
+
+    function skipRushPrompt() {
+      state.rushIndex++;
+      loadRushScenario();
+    }
+
+    function startRushTimer() {
+      stopRushTimer();
+      state.timeLeft = 60;
+      document.getElementById('hud-timer').textContent = `${state.timeLeft}s`;
+      document.getElementById('rush-timer-bar').style.width = '100%';
+
+      state.timerInterval = setInterval(() => {
+        if (state.mode !== 'rush') return;
+        state.timeLeft--;
+        document.getElementById('hud-timer').textContent = `${state.timeLeft}s`;
+        const pct = Math.max(0, (state.timeLeft / 60) * 100);
+        document.getElementById('rush-timer-bar').style.width = `${pct}%`;
+
+        if (state.timeLeft <= 0) {
+          stopRushTimer();
+          showAnalyticsDashboard();
+        }
+      }, 1000);
+    }
+
+    function stopRushTimer() {
+      if (state.timerInterval) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+      }
+    }
+
+    function submitCurrentSentence() {
+      if (state.currentBuffer.trim().length > 0) {
+        commitWord(state.currentBuffer.trim());
+      }
+      if (state.mode === 'rush') {
+        state.rushIndex++;
+        loadRushScenario();
+      } else if (state.mode === 'sandbox') {
+        const msg = state.committedWords.join(' ');
+        if (msg) {
+          document.getElementById('chat-sender').textContent = "Pesan Terkirim (Sandbox)";
+          document.getElementById('incoming-message').textContent = `"${msg}" — Berhasil diproses oleh SLM & Cache!`;
+          state.committedWords = [];
+          updateComposedTextUI();
+        }
+      }
+    }
+
+    // 8. LOGIKA MODE 3: AUTO-BENCHMARK
+    function startAutoBenchmark() {
+      stopAutoBenchmark();
+      resetSimulationState(false);
+      state.autoStep = 0;
+      document.getElementById('btn-start-auto').classList.add('hidden');
+      document.getElementById('btn-stop-auto').classList.remove('hidden');
+
+      state.autoInterval = setInterval(() => {
+        if (state.autoStep >= AUTO_BENCHMARK_SEQUENCE.length) {
+          stopAutoBenchmark();
+          showAnalyticsDashboard();
+          return;
+        }
+        const word = AUTO_BENCHMARK_SEQUENCE[state.autoStep];
+        const res = accessWordInCache(word);
+        state.committedWords.push(word);
+        if (state.committedWords.length > 8) state.committedWords.shift();
+        if (res && res.preds) {
+          state.predictions = res.preds;
+          renderPredictiveBar();
+        }
+        updateComposedTextUI();
+
+        state.autoStep++;
+        const pct = Math.round((state.autoStep / AUTO_BENCHMARK_SEQUENCE.length) * 100);
+        document.getElementById('auto-progress-bar').style.width = `${pct}%`;
+        document.getElementById('auto-progress-text').textContent = `${state.autoStep}/${AUTO_BENCHMARK_SEQUENCE.length}`;
+      }, 420);
+    }
+
+    function stopAutoBenchmark() {
+      if (state.autoInterval) {
+        clearInterval(state.autoInterval);
+        state.autoInterval = null;
+      }
+      document.getElementById('btn-start-auto').classList.remove('hidden');
+      document.getElementById('btn-stop-auto').classList.add('hidden');
+    }
+
+    // 9. SWITCH MODE & RESET STATE
+    function switchMode(newMode) {
+      stopRushTimer();
+      stopAutoBenchmark();
+      state.mode = newMode;
+
+      // Update Tab Buttons
+      document.querySelectorAll('.mode-tab').forEach(btn => {
+        btn.className = "mode-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all whitespace-nowrap";
+      });
+      document.getElementById(`tab-${newMode}`).className = "mode-tab px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-indigo-600 text-white shadow-sm whitespace-nowrap";
+
+      const rushHud = document.getElementById('rush-hud');
+      const rushTimerWrap = document.getElementById('rush-timer-wrapper');
+      const targetBox = document.getElementById('target-reply-box');
+      const autoControls = document.getElementById('auto-controls');
+
+      resetSimulationState(false);
+
+      if (newMode === 'rush') {
+        document.getElementById('mode-tag').textContent = "Mode 1 • Tantangan Balas Cepat";
+        document.getElementById('mode-title').textContent = "Smart Reply Rush";
+        rushHud.classList.remove('hidden');
+        rushTimerWrap.classList.remove('hidden');
+        targetBox.classList.remove('hidden');
+        autoControls.classList.add('hidden');
+        loadRushScenario();
+        startRushTimer();
+      } else if (newMode === 'sandbox') {
+        document.getElementById('mode-tag').textContent = "Mode 2 • Eksplorasi Bebas";
+        document.getElementById('mode-title').textContent = "Live Typing & SLM Sandbox";
+        rushHud.classList.add('hidden');
+        rushTimerWrap.classList.add('hidden');
+        targetBox.classList.add('hidden');
+        autoControls.classList.add('hidden');
+        document.getElementById('chat-sender').textContent = "Mode Sandbox • Ketik Bebas";
+        document.getElementById('incoming-message').textContent = "Ketik kalimat apa saja atau klik saran kata di atas keyboard untuk mengamati Temporal & Spatial Locality pada L1/L2 Cache.";
+      } else if (newMode === 'auto') {
+        document.getElementById('mode-tag').textContent = "Mode 3 • Pengujian Terukur";
+        document.getElementById('mode-title').textContent = "Auto-Chat Cache Benchmark";
+        rushHud.classList.add('hidden');
+        rushTimerWrap.classList.add('hidden');
+        targetBox.classList.add('hidden');
+        autoControls.classList.remove('hidden');
+        document.getElementById('chat-sender').textContent = "Benchmark Engine • Siap";
+        document.getElementById('incoming-message').textContent = "Klik 'Jalankan Benchmark' untuk menguji 24 urutan kata realistis secara otomatis dan membandingkan konfigurasi Cache.";
+      }
+    }
+
+    function resetSimulationState(restartMode = true) {
+      state.clockTick = 0;
+      state.stats = {
+        totalAccess: 0,
+        l1Hits: 0,
+        l2Hits: 0,
+        misses: 0,
+        totalLatency: 0,
+        evictions: 0
+      };
+      state.committedWords = [];
+      state.currentBuffer = "";
+      state.predictions = [...DEFAULT_PREDICTIONS];
+      state.score = 0;
+      state.combo = 1;
+      state.lastHighlight = { level: null, setIdx: -1, wayIdx: -1, type: null };
+
+      document.getElementById('hud-score').textContent = '0';
+      document.getElementById('hud-combo').textContent = 'x1';
+      document.getElementById('bus-log-text').textContent = 'Memori cache telah dibersihkan (Cold Cache).';
+      document.getElementById('bus-latency-pill').textContent = '0 ns';
+      document.getElementById('last-access-badge').textContent = 'IDLE';
+
+      initCacheStructure();
+      renderCacheTables();
+      updateLiveStatsUI();
+      updateComposedTextUI();
+      renderPredictiveBar();
+
+      if (restartMode && state.mode === 'rush') {
+        loadRushScenario();
+        startRushTimer();
+      }
+    }
+
+    // 10. KONFIGURASI HARDWARE MODAL
+    function openConfigModal() {
+      document.getElementById('cfg-mapping').value = config.mapping;
+      document.getElementById('cfg-replacement').value = config.replacement;
+      document.getElementById('cfg-l1-size').value = String(config.l1Size);
+      document.getElementById('cfg-l2-size').value = String(config.l2Size);
+      const modal = document.getElementById('config-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfigModal() {
+      const modal = document.getElementById('config-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function applyConfigAndReset() {
+      config.mapping = document.getElementById('cfg-mapping').value;
+      config.replacement = document.getElementById('cfg-replacement').value;
+      config.l1Size = parseInt(document.getElementById('cfg-l1-size').value, 10);
+      config.l2Size = parseInt(document.getElementById('cfg-l2-size').value, 10);
+
+      const mapNames = {
+        'direct': 'Direct Mapped (1-Way)',
+        '2way': '2-Way Set Associative',
+        '4way': '4-Way Set Associative'
+      };
+
+      document.getElementById('badge-mapping').textContent = mapNames[config.mapping];
+      document.getElementById('badge-replacement').textContent = config.replacement;
+      document.getElementById('badge-sizes').textContent = `L1: ${config.l1Size} Blok (1ns) | L2: ${config.l2Size} Blok (5ns) | RAM: 50ns`;
+      document.getElementById('l1-meta-info').textContent = `${config.l1Size} Slot • 1 ns`;
+      document.getElementById('l2-meta-info').textContent = `${config.l2Size} Slot • 5 ns`;
+
+      closeConfigModal();
+      resetSimulationState(true);
+    }
+
+    // 11. DASHBOARD ANALITIK & GRAFIK CANVAS
+    function showAnalyticsDashboard() {
+      stopRushTimer();
+      stopAutoBenchmark();
+
+      const { totalAccess, l1Hits, l2Hits, misses, totalLatency, evictions } = state.stats;
+      const totalHits = l1Hits + l2Hits;
+      const hitRatio = totalAccess > 0 ? ((totalHits / totalAccess) * 100) : 0;
+
+      // Baseline tanpa cache: setiap akses langsung ke RAM (50 ns)
+      const noCacheLatency = totalAccess * config.ramLatency;
+      const speedup = (totalAccess > 0 && totalLatency > 0) ? (noCacheLatency / totalLatency) : 1.0;
+
+      // AMAT (Average Memory Access Time) dalam ns
+      const amat = totalAccess > 0 ? (totalLatency / totalAccess) : 0;
+
+      // Throughput: jumlah operasi prediksi selesai per 1000 ns (1 mikrodetik / skala simulasi)
+      const throughput = totalLatency > 0 ? ((totalAccess / totalLatency) * 1000) : 0;
+
+      document.getElementById('dash-hit-ratio').textContent = `${hitRatio.toFixed(1)}%`;
+      document.getElementById('dash-hit-detail').textContent = `${totalHits} Hit (${l1Hits} L1, ${l2Hits} L2) / ${totalAccess} Akses`;
+      document.getElementById('dash-speedup').textContent = `${speedup.toFixed(2)}x`;
+      document.getElementById('dash-throughput').textContent = `${throughput.toFixed(1)}`;
+      document.getElementById('dash-amat').textContent = `${amat.toFixed(1)} ns`;
+      document.getElementById('dash-total-ns').textContent = `Total: ${totalLatency} ns (vs ${noCacheLatency} ns RAM)`;
+
+      const mapLabel = config.mapping === 'direct' ? 'Direct Mapped' : (config.mapping === '2way' ? '2-Way Set Associative' : '4-Way Set Associative');
+      document.getElementById('dash-cfg-summary').textContent = `${mapLabel} | ${config.replacement} | L1=${config.l1Size}, L2=${config.l2Size}`;
+
+      // Analisis Teknis Otomatis
+      let analysis = "";
+      if (totalAccess === 0) {
+        analysis = "Belum ada data akses memori yang tercatat. Ketik beberapa kalimat atau jalankan Auto-Benchmark untuk mengevaluasi kinerja L1 dan L2 Cache.";
+      } else {
+        analysis = `Dari total ${totalAccess} permintaan token/prediksi keyboard, sistem mencapai Hit Ratio sebesar ${hitRatio.toFixed(1)}% dengan percepatan (Speedup Factor) ${speedup.toFixed(2)}x dibandingkan mengakses RAM secara langsung. `;
+        if (config.mapping === 'direct') {
+          analysis += `Karena menggunakan Direct Mapped, setiap kata hanya memiliki 1 lokasi tetap per set sehingga terjadi ${evictions} kali eviksi akibat Conflict Miss ketika dua kata berbeda memperebutkan index yang sama. `;
+        } else {
+          analysis += `Penggunaan ${mapLabel} memberikan fleksibilitas penempatan blok dalam satu set sehingga menekan Conflict Miss (tercatat ${evictions} eviksi) dan menjaga kosakata aktif tetap berada di L1/L2 Cache. `;
+        }
+        analysis += config.replacement === 'LRU'
+          ? `Kebijakan LRU (Least Recently Used) efektif mempertahankan kata-kata yang sering diulang pengguna (Temporal Locality).`
+          : `Kebijakan FIFO (First-In First-Out) mengganti blok berdasarkan urutan masuk tanpa memperhitungkan frekuensi pemakaian terbaru.`;
+      }
+      document.getElementById('dash-analysis-text').textContent = analysis;
+
+      const modal = document.getElementById('analytics-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      // Render Canvas Bar Chart setelah modal tampil
+      requestAnimationFrame(() => drawAnalyticsChart(l1Hits, l2Hits, misses));
+    }
+
+    function closeAnalyticsDashboard() {
+      const modal = document.getElementById('analytics-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function drawAnalyticsChart(l1Hits, l2Hits, misses) {
+      const canvas = document.getElementById('analytics-canvas');
+      if (!canvas) return;
+      const parent = canvas.parentElement;
+      const dpr = window.devicePixelRatio || 1;
+      const rect = parent.getBoundingClientRect();
+
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const width = rect.width;
+      const height = rect.height;
+      ctx.clearRect(0, 0, width, height);
+
+      const isDark = document.documentElement.classList.contains('dark');
+      const textColor = isDark ? '#cbd5e1' : '#334155';
+      const gridColor = isDark ? 'rgba(148, 163, 184, 0.15)' : 'rgba(100, 116, 139, 0.2)';
+
+      const data = [
+        { label: 'L1 Hit (1ns)', value: l1Hits, color: '#10b981' },
+        { label: 'L2 Hit (5ns)', value: l2Hits, color: '#f59e0b' },
+        { label: 'RAM Miss (50ns)', value: misses, color: '#f43f5e' }
+      ];
+
+      const maxVal = Math.max(5, ...data.map(d => d.value));
+      const padLeft = 36;
+      const padRight = 20;
+      const padTop = 24;
+      const padBottom = 34;
+      const chartW = width - padLeft - padRight;
+      const chartH = height - padTop - padBottom;
+
+      // Grid lines
+      ctx.strokeStyle = gridColor;
+      ctx.lineWidth = 1;
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'right';
+
+      for (let i = 0; i <= 4; i++) {
+        const y = padTop + (chartH * i) / 4;
+        const val = Math.round(maxVal - (maxVal * i) / 4);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(width - padRight, y);
+        ctx.stroke();
+        ctx.fillText(val, padLeft - 6, y + 3);
+      }
+
+      // Bars
+      const barWidth = Math.min(54, (chartW / data.length) * 0.55);
+      const gap = chartW / data.length;
+
+      data.forEach((item, idx) => {
+        const barH = (item.value / maxVal) * chartH;
+        const x = padLeft + gap * idx + (gap - barWidth) / 2;
+        const y = padTop + chartH - barH;
+
+        ctx.fillStyle = item.color;
+        ctx.beginPath();
+        ctx.roundRect(x, y, barWidth, barH, [6, 6, 0, 0]);
+        ctx.fill();
+
+        // Value label on top
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 12px "JetBrains Mono", monospace';
+        ctx.fillStyle = textColor;
+        ctx.fillText(item.value, x + barWidth / 2, y - 6);
+
+        // X-axis label
+        ctx.font = '10px "Inter", sans-serif';
+        ctx.fillText(item.label, x + barWidth / 2, height - 10);
+      });
+    }
+
+    // 12. KEYBOARD FISIK LISTENER & THEME TOGGLE
+    window.addEventListener('keydown', (e) => {
+      // Abaikan jika modal sedang terbuka
+      if (!document.getElementById('config-modal').classList.contains('hidden') ||
+          !document.getElementById('analytics-modal').classList.contains('hidden')) {
+        return;
+      }
+      if (state.mode === 'auto') return;
+
+      const key = e.key;
+      if (/^[a-zA-Z]$/.test(key)) {
+        e.preventDefault();
+        const vBtn = document.getElementById(`vkey-${key.toUpperCase()}`);
+        if (vBtn) {
+          vBtn.classList.add('key-pressed', 'bg-indigo-500/20');
+          setTimeout(() => vBtn.classList.remove('key-pressed', 'bg-indigo-500/20'), 110);
+        }
+        handleCharInput(key.toLowerCase());
+      } else if (key === 'Backspace') {
+        e.preventDefault();
+        handleVirtualBackspace();
+      } else if (key === ' ') {
+        e.preventDefault();
+        handleVirtualSpace();
+      } else if (key === 'Enter') {
+        e.preventDefault();
+        submitCurrentSentence();
+      }
+    });
+
+    function toggleTheme() {
+      const htmlEl = document.documentElement;
+      const iconEl = document.getElementById('theme-icon');
+      if (htmlEl.classList.contains('dark')) {
+        htmlEl.classList.remove('dark');
+        iconEl.textContent = '🌙';
+      } else {
+        htmlEl.classList.add('dark');
+        iconEl.textContent = '☀️';
+      }
+      if (!document.getElementById('analytics-modal').classList.contains('hidden')) {
+        drawAnalyticsChart(state.stats.l1Hits, state.stats.l2Hits, state.stats.misses);
+      }
+    }
+
+    window.addEventListener('resize', () => {
+      if (!document.getElementById('analytics-modal').classList.contains('hidden')) {
+        drawAnalyticsChart(state.stats.l1Hits, state.stats.l2Hits, state.stats.misses);
+      }
+    });
+
+    // INISIALISASI APLIKASI SAAT HALAMAN DIMUAT
+    window.onload = function () {
+      buildVirtualKeyboard();
+      initCacheStructure();
+      renderCacheTables();
+      updateLiveStatsUI();
+      switchMode('rush');
+    };
+  </script>
+</body>
+</html>
